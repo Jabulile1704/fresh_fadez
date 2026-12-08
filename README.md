@@ -239,4 +239,4 @@ Two decisions recorded here so they are not rediscovered the hard way:
 **Jabulile Mashibini** —
 [GitHub](https://github.com/Jabulile1704) ·
 [LinkedIn](https://linkedin.com/in/jabulile-mashibini) ·
-[Portfolio](https://jabulile1704.github.io/JM-Mashibini-Website-Portfolio-/)
+[Portfolio](https://jabulile1704.github.io/Jabulile_Dev.github.io/)
