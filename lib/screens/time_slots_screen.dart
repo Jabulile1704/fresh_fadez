@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../data/api/api_exception.dart';
+import '../models/appointment.dart';
 import '../models/availability.dart';
 import '../models/booking_draft.dart';
 import '../providers/app_providers.dart';
@@ -18,9 +19,14 @@ import '../widgets/glass_action_bar.dart';
 /// out on a guess — a day with nothing to offer shows the server's own
 /// reason instead of an empty box.
 class TimeSlotsScreen extends ConsumerStatefulWidget {
-  const TimeSlotsScreen({required this.draft, super.key});
+  const TimeSlotsScreen({required this.draft, this.rescheduleOf, super.key});
 
   final BookingDraft draft;
+
+  /// When set, confirming moves this existing booking instead of creating a
+  /// new one. The picker is identical either way — a reschedule is the same
+  /// question as a booking, asked about a booking that already exists.
+  final Appointment? rescheduleOf;
 
   @override
   ConsumerState<TimeSlotsScreen> createState() => _TimeSlotsScreenState();
@@ -57,12 +63,16 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
     setState(() => _draft = _draft.copyWith(date: day, clearSlot: true));
   }
 
-  /// Books the chosen slot.
+  bool get _isReschedule => widget.rescheduleOf != null;
+
+  /// Books the chosen slot, or moves an existing booking onto it.
   ///
   /// The interesting path is the unhappy one. Somebody else can take the slot
   /// between the availability call and this request — the server rejects that
   /// with SLOT_TAKEN, and the right response is to refresh the grid and ask
   /// again, not to show a generic failure or, worse, pretend it worked.
+  /// Rescheduling carries the same guarantee: the server will not release the
+  /// old slot until the new one is held.
   Future<void> _confirm() async {
     final slot = _draft.slot;
     final service = _draft.service;
@@ -72,13 +82,19 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
 
     setState(() => _booking = true);
     try {
-      final booked = await ref
-          .read(appointmentRepositoryProvider)
-          .create(
-            serviceId: service.id,
-            startsAt: slot.startsAt,
-            stylistId: _draft.stylist?.id,
-          );
+      final repository = ref.read(appointmentRepositoryProvider);
+      final existing = widget.rescheduleOf;
+      final booked = existing == null
+          ? await repository.create(
+              serviceId: service.id,
+              startsAt: slot.startsAt,
+              stylistId: _draft.stylist?.id,
+            )
+          : await repository.reschedule(
+              id: existing.id,
+              startsAt: slot.startsAt,
+              stylistId: _draft.stylist?.id,
+            );
       if (!mounted) {
         return;
       }
@@ -127,7 +143,7 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
             padding: const EdgeInsets.only(right: AppSpacing.large),
             child: Center(
               child: Text(
-                'Step 2 of 2',
+                _isReschedule ? 'Move booking' : 'Step 2 of 2',
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: AppFontWeight.semiBold,
                 ),
@@ -166,7 +182,7 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'When suits you?',
+                _isReschedule ? 'Move it to when?' : 'When suits you?',
                 style: theme.textTheme.headlineMedium,
               ),
             ),
@@ -246,8 +262,7 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${service.name} with '
-                        '${_draft.stylistLabel.toLowerCase()}',
+                        '${service.name} with ${_draft.stylistSentence}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelMedium,
@@ -276,7 +291,7 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
                         color: theme.colorScheme.onPrimary,
                       ),
                     )
-                  : const Text('Confirm booking'),
+                  : Text(_isReschedule ? 'Move booking' : 'Confirm booking'),
             ),
           ],
         ),

@@ -24,6 +24,11 @@ class BookingDraft {
 
   String get stylistLabel => stylist?.displayName ?? 'Anyone available';
 
+  /// The same thing mid-sentence. Lowercasing [stylistLabel] worked for
+  /// "anyone available" and mangled every actual name into "jabulile
+  /// mashibini", so the two cases are written out separately.
+  String get stylistSentence => stylist?.displayName ?? 'anyone available';
+
   BookingDraft copyWith({
     Service? service,
     Stylist? stylist,

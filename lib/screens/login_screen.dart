@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../data/api/api_exception.dart';
 import '../providers/app_providers.dart';
+import '../routes/app_routes.dart';
 import '../utils/constants.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/error_banner.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -160,12 +163,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 if (_formError != null) ...[
                   const SizedBox(height: AppSpacing.medium),
-                  _ErrorBanner(message: _formError!),
+                  ErrorBanner(message: _formError!),
                 ],
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => _notYet('Password reset'),
+                    onPressed: () => context.push(AppRoutes.forgotPassword),
                     child: const Text('Forgot password?'),
                   ),
                 ),
@@ -190,7 +193,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     children: [
                       Text('New here? ', style: theme.textTheme.bodyMedium),
                       GestureDetector(
-                        onTap: () => _notYet('Sign up'),
+                        onTap: () => context.push(AppRoutes.signUp),
                         child: Text(
                           'Create an account',
                           style: theme.textTheme.labelLarge,
@@ -203,52 +206,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  void _notYet(String what) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$what is not built yet.')));
-  }
-}
-
-/// An error the whole form failed on.
-///
-/// There is no error colour in the palette, so this reads through an icon, a
-/// heavier border and bold text rather than through red.
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.onSurface, width: 1.5),
-        borderRadius: BorderRadius.circular(AppRadius.medium),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline, size: 18, color: scheme.onSurface),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurface,
-                fontWeight: AppFontWeight.semiBold,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

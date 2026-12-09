@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../models/app_user.dart';
 import '../providers/app_providers.dart';
+import '../screens/forgot_password_screen.dart';
 import '../screens/login_screen.dart';
+import '../screens/reset_password_screen.dart';
+import '../screens/sign_up_screen.dart';
 import '../screens/splash_screen.dart';
 import '../screens/staff_home_screen.dart';
 import '../widgets/app_shell.dart';
@@ -49,6 +52,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
+        path: AppRoutes.signUp,
+        builder: (context, state) => const SignUpScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.forgotPassword,
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.resetPassword,
+        builder: (context, state) =>
+            ResetPasswordScreen(token: state.extra as String?),
+      ),
+      GoRoute(
         path: AppRoutes.home,
         builder: (context, state) => const AppShell(),
       ),
@@ -69,9 +85,18 @@ final routerProvider = Provider<GoRouter>((ref) {
 String? routeFor(AsyncValue<AppUser?> auth, String location) =>
     _redirect(auth, location);
 
+/// Routes a signed-out visitor is allowed to be on. Everything else sends
+/// them to the login screen.
+const Set<String> _publicRoutes = {
+  AppRoutes.login,
+  AppRoutes.signUp,
+  AppRoutes.forgotPassword,
+  AppRoutes.resetPassword,
+};
+
 String? _redirect(AsyncValue<AppUser?> auth, String location) {
   final isSplash = location == AppRoutes.splash;
-  final isLogin = location == AppRoutes.login;
+  final isPublic = _publicRoutes.contains(location);
 
   // Still reading the stored session on launch: hold on the splash rather
   // than flashing the login screen at someone who is already signed in.
@@ -88,13 +113,13 @@ String? _redirect(AsyncValue<AppUser?> auth, String location) {
   final user = auth.value;
 
   if (user == null) {
-    return isLogin ? null : AppRoutes.login;
+    return isPublic ? null : AppRoutes.login;
   }
 
   final home = user.role.isStaff ? AppRoutes.staffAgenda : AppRoutes.home;
 
-  // Signed in but sitting on the splash or the login screen.
-  if (isSplash || isLogin) {
+  // Signed in but sitting on the splash or one of the auth screens.
+  if (isSplash || isPublic) {
     return home;
   }
 

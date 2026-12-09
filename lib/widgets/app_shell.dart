@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api/api_exception.dart';
 import '../models/appointment.dart';
+import '../models/booking_draft.dart';
 import '../models/service.dart';
 import '../providers/app_providers.dart';
 import '../screens/appointment_screen.dart';
@@ -10,6 +11,7 @@ import '../screens/booking_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/services_screen.dart';
+import '../screens/time_slots_screen.dart';
 import '../utils/constants.dart';
 import 'glass_bottom_nav.dart';
 
@@ -56,6 +58,56 @@ class _AppShellState extends ConsumerState<AppShell> {
             '${AppMessages.bookingSuccess} for ${booked.dateLabel} at '
             '${booked.timeLabel}. The salon will confirm shortly.',
           ),
+        ),
+      );
+  }
+
+  /// Moves an existing booking, reusing the slot picker rather than making
+  /// the client re-choose a service they already chose.
+  ///
+  /// Reschedule used to reopen the booking flow from scratch, which produced
+  /// a second booking rather than moving the first.
+  Future<void> _reschedule(Appointment appointment) async {
+    final services = ref.read(servicesProvider).value ?? const [];
+    final service = services
+        .where((s) => s.id == appointment.serviceId)
+        .firstOrNull;
+    if (service == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('That service is no longer offered.')),
+        );
+      return;
+    }
+
+    final stylists = ref.read(stylistsProvider).value ?? const [];
+    final moved = await Navigator.of(context).push<Appointment>(
+      MaterialPageRoute<Appointment>(
+        builder: (context) => TimeSlotsScreen(
+          rescheduleOf: appointment,
+          draft: BookingDraft(
+            service: service,
+            stylist: stylists
+                .where((s) => s.id == appointment.stylistId)
+                .firstOrNull,
+          ),
+        ),
+      ),
+    );
+    if (moved == null || !mounted) {
+      return;
+    }
+
+    ref
+      ..invalidate(appointmentsProvider)
+      ..invalidate(availabilityProvider);
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Moved to ${moved.dateLabel} at ${moved.timeLabel}.'),
         ),
       );
   }
@@ -136,7 +188,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
               ServicesScreen(onStartBooking: _startBooking),
               AppointmentsScreen(
-                onReschedule: (appointment) => _startBooking(),
+                onReschedule: _reschedule,
                 onCancel: _cancel,
                 onStartBooking: _startBooking,
               ),

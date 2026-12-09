@@ -23,8 +23,11 @@ class AuthRepository {
       body: {
         'fullName': fullName,
         'email': email,
-        'phone': phone,
         'password': password,
+        // Omitted entirely when blank. Phone is optional on the server but
+        // validated when present, so sending '' is rejected as too short —
+        // which is how "leave it empty" turned into "check your details".
+        if (phone.trim().isNotEmpty) 'phone': phone.trim(),
       },
     );
     return _persist(json);
@@ -75,11 +78,24 @@ class AuthRepository {
     }
   }
 
-  Future<void> requestPasswordReset(String email) => _client.post<dynamic>(
-    '/auth/forgot-password',
-    skipAuth: true,
-    body: {'email': email},
-  );
+  /// Asks for a reset link.
+  ///
+  /// Returns the reset token when the server hands one back, which it does
+  /// outside production so the flow can be exercised before an email
+  /// provider is wired up. In production this is always null and the token
+  /// arrives by email.
+  ///
+  /// The server answers identically whether or not the address is
+  /// registered, so this never reveals which.
+  Future<String?> requestPasswordReset(String email) async {
+    final json = await _client.post<Map<String, dynamic>>(
+      '/auth/forgot-password',
+      skipAuth: true,
+      body: {'email': email},
+    );
+    final token = json['resetToken'];
+    return token is String && token.isNotEmpty ? token : null;
+  }
 
   Future<void> resetPassword({
     required String token,
