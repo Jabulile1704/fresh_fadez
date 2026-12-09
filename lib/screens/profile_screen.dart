@@ -1,25 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/sample_data.dart';
-import '../models/appointment.dart';
+import '../models/app_user.dart';
+import '../providers/app_providers.dart';
 import '../utils/constants.dart';
 import '../widgets/avatar_circle.dart';
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({
-    required this.appointments,
-    required this.onSignOut,
-    super.key,
-  });
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({required this.user, required this.onSignOut, super.key});
 
-  final List<Appointment> appointments;
+  final AppUser user;
   final VoidCallback onSignOut;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appointments = ref.watch(appointmentsProvider).value ?? const [];
+    final upcoming = appointments.where((a) => a.isUpcoming).length;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    const user = SampleData.currentUser;
 
     return SafeArea(
       bottom: false,
@@ -76,9 +74,9 @@ class ProfileScreen extends StatelessWidget {
               children: [
                 _Stat(value: '${appointments.length}', label: 'Bookings'),
                 _StatDivider(),
-                const _Stat(value: '3', label: 'Favourites'),
+                _Stat(value: '$upcoming', label: 'Upcoming'),
                 _StatDivider(),
-                const _Stat(value: "'24", label: 'Member since'),
+                _Stat(value: _memberSince(user), label: 'Member since'),
               ],
             ),
           ),
@@ -111,6 +109,13 @@ class ProfileScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Real, or nothing. A hardcoded "'24" sitting beside live figures reads
+  /// as fact, which is worse than leaving it blank.
+  static String _memberSince(AppUser user) {
+    final joined = user.createdAt;
+    return joined == null ? '—' : "'${joined.year % 100}";
   }
 
   void _notYet(BuildContext context, String what) {

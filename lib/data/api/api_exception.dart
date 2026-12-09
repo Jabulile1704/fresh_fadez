@@ -125,6 +125,20 @@ class ApiException implements Exception {
   /// a form's `validator`.
   final Map<String, List<String>> fieldErrors;
 
+  /// The message plus whatever the server said about individual fields.
+  ///
+  /// A bare "Please check the details you entered" is useless when the
+  /// response already names which field and why.
+  String get detailedMessage {
+    if (fieldErrors.isEmpty) {
+      return message;
+    }
+    final parts = fieldErrors.entries
+        .map((e) => '${e.key}: ${e.value.join(', ')}')
+        .join('\n');
+    return '$message\n$parts';
+  }
+
   bool get isSlotTaken => code == ApiErrorCode.slotTaken;
 
   bool get isAuthFailure => code == ApiErrorCode.unauthorized;

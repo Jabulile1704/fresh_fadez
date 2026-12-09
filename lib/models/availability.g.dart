@@ -15,6 +15,7 @@ _AvailableSlot _$AvailableSlotFromJson(Map<String, dynamic> json) =>
               ?.map((e) => e as String)
               .toList() ??
           const <String>[],
+      label: json['label'] as String? ?? '',
     );
 
 Map<String, dynamic> _$AvailableSlotToJson(_AvailableSlot instance) =>
@@ -22,6 +23,7 @@ Map<String, dynamic> _$AvailableSlotToJson(_AvailableSlot instance) =>
       'startsAt': instance.startsAt.toIso8601String(),
       'endsAt': instance.endsAt.toIso8601String(),
       'stylistIds': instance.stylistIds,
+      'label': instance.label,
     };
 
 _AvailabilityRules _$AvailabilityRulesFromJson(Map<String, dynamic> json) =>

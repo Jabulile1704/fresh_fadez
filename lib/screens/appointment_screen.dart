@@ -1,66 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/appointment.dart';
+import '../providers/app_providers.dart';
 import '../utils/constants.dart';
 import '../widgets/appointment_card.dart';
+import '../widgets/async_view.dart';
 
 enum _Filter { upcoming, past, cancelled }
 
-class AppointmentsScreen extends StatefulWidget {
+/// My bookings, from the server.
+class AppointmentsScreen extends ConsumerStatefulWidget {
   const AppointmentsScreen({
-    required this.appointments,
     required this.onReschedule,
     required this.onCancel,
     required this.onStartBooking,
     super.key,
   });
 
-  final List<Appointment> appointments;
   final ValueChanged<Appointment> onReschedule;
   final ValueChanged<Appointment> onCancel;
   final VoidCallback onStartBooking;
 
   @override
-  State<AppointmentsScreen> createState() => _AppointmentsScreenState();
+  ConsumerState<AppointmentsScreen> createState() => _AppointmentsScreenState();
 }
 
-class _AppointmentsScreenState extends State<AppointmentsScreen> {
+class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
   _Filter _filter = _Filter.upcoming;
 
-  List<Appointment> get _visible {
-    final now = DateTime.now();
+  List<Appointment> _visible(List<Appointment> all) {
     final matching = switch (_filter) {
-      _Filter.upcoming => widget.appointments.where(
-        (a) =>
-            a.localStart.isAfter(now) &&
-            (a.status == AppointmentStatus.confirmed ||
-                a.status == AppointmentStatus.pending),
-      ),
-      _Filter.past => widget.appointments.where(
-        (a) =>
-            a.status == AppointmentStatus.completed ||
-            (a.localStart.isBefore(now) &&
-                a.status != AppointmentStatus.cancelled &&
-                a.status != AppointmentStatus.noShow),
-      ),
-      _Filter.cancelled => widget.appointments.where(
-        (a) =>
-            a.status == AppointmentStatus.cancelled ||
-            a.status == AppointmentStatus.noShow,
-      ),
+      _Filter.upcoming => all.where((a) => a.isUpcoming),
+      _Filter.past => all.where((a) => a.isPast),
+      _Filter.cancelled => all.where((a) => a.isCancelled),
     };
 
     return matching.toList()..sort(
       (a, b) => _filter == _Filter.upcoming
-          ? a.localStart.compareTo(b.localStart)
-          : b.localStart.compareTo(a.localStart),
+          ? a.startsAt.compareTo(b.startsAt)
+          : b.startsAt.compareTo(a.startsAt),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final visible = _visible;
+    final appointments = ref.watch(appointmentsProvider);
 
     return SafeArea(
       bottom: false,
@@ -87,30 +73,41 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
             ),
           ),
           Expanded(
-            child: visible.isEmpty
-                ? _EmptyState(
-                    filter: _filter,
-                    onStartBooking: widget.onStartBooking,
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.large,
-                      20,
-                      AppSpacing.large,
-                      AppSpacing.navClearance,
-                    ),
-                    itemCount: visible.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final appointment = visible[index];
-                      return AppointmentCard(
-                        appointment: appointment,
-                        onReschedule: () => widget.onReschedule(appointment),
-                        onCancel: () => widget.onCancel(appointment),
-                      );
-                    },
-                  ),
+            child: AsyncView<List<Appointment>>(
+              value: appointments,
+              onRetry: () => ref.invalidate(appointmentsProvider),
+              builder: (all) {
+                final visible = _visible(all);
+                return RefreshIndicator(
+                  onRefresh: () async => ref.invalidate(appointmentsProvider),
+                  child: visible.isEmpty
+                      ? _EmptyState(
+                          filter: _filter,
+                          onStartBooking: widget.onStartBooking,
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.large,
+                            20,
+                            AppSpacing.large,
+                            AppSpacing.navClearance,
+                          ),
+                          itemCount: visible.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final appointment = visible[index];
+                            return AppointmentCard(
+                              appointment: appointment,
+                              onReschedule: () =>
+                                  widget.onReschedule(appointment),
+                              onCancel: () => widget.onCancel(appointment),
+                            );
+                          },
+                        ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -132,8 +129,7 @@ class _Segmented extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Container(
       padding: const EdgeInsets.all(4),
@@ -200,43 +196,47 @@ class _EmptyState extends StatelessWidget {
       ),
     };
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xlarge,
-          0,
-          AppSpacing.xlarge,
-          AppSpacing.navClearance,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.event_note_outlined,
-              size: 46,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppSpacing.medium),
-            Text(title, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              body,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (filter == _Filter.upcoming) ...[
-              const SizedBox(height: AppSpacing.large),
-              ElevatedButton(
-                onPressed: onStartBooking,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(200, AppButtonStyles.secondaryHeight),
-                ),
-                child: const Text('Book a slot'),
-              ),
-            ],
-          ],
-        ),
+    // A ListView, not a Column: RefreshIndicator needs something scrollable
+    // to pull on, and an empty state is exactly when someone pulls.
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xlarge,
+        80,
+        AppSpacing.xlarge,
+        AppSpacing.navClearance,
       ),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        Icon(
+          Icons.event_note_outlined,
+          size: 46,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(height: AppSpacing.medium),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          body,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+        if (filter == _Filter.upcoming) ...[
+          const SizedBox(height: AppSpacing.large),
+          Center(
+            child: ElevatedButton(
+              onPressed: onStartBooking,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(200, AppButtonStyles.secondaryHeight),
+              ),
+              child: const Text('Book a slot'),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -33,6 +33,9 @@ abstract class AvailableSlot with _$AvailableSlot {
     required DateTime startsAt,
     required DateTime endsAt,
     @Default(<String>[]) List<String> stylistIds,
+
+    /// `09:00`, as the server renders it in the salon's own timezone.
+    @Default('') String label,
   }) = _AvailableSlot;
 
   const AvailableSlot._();
@@ -42,10 +45,19 @@ abstract class AvailableSlot with _$AvailableSlot {
 
   DateTime get localStart => startsAt.toLocal();
 
-  /// `09:00` — the label the slot grid shows.
-  String get label => DateFormat('HH:mm').format(localStart);
+  /// What the slot grid shows.
+  ///
+  /// The server's label wins: it is rendered in the salon's timezone, so a
+  /// client booking from another country still sees the time they will be
+  /// sitting in the chair, not the time on their own wall.
+  String get timeLabel =>
+      label.isNotEmpty ? label : DateFormat('HH:mm').format(localStart);
 
-  bool get isMorning => localStart.hour < 12;
+  int get _hour => label.length >= 2
+      ? (int.tryParse(label.substring(0, 2)) ?? localStart.hour)
+      : localStart.hour;
+
+  bool get isMorning => _hour < 12;
 }
 
 @freezed

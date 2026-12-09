@@ -1,27 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../data/api/api_exception.dart';
+import '../providers/app_providers.dart';
 import '../routes/app_routes.dart';
 import '../utils/constants.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/error_banner.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _emailController = TextEditingController(
-    text: 'jabu@example.com',
-  );
-  final TextEditingController _passwordController = TextEditingController(
-    text: 'password',
-  );
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _submitting = false;
+  String? _formError;
 
   @override
   void dispose() {
@@ -30,19 +32,47 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // Still simulated. Real credentials go in when auth lands — this screen
-  // then calls AuthRepository instead of waiting.
-  Future<void> _handleSignIn() async {
+  /// Real credentials, checked by the server.
+  ///
+  /// This replaced a 900ms `Future.delayed` that ignored both fields and let
+  /// anyone in as anyone. The router moves us on once the user lands in
+  /// [authControllerProvider]; there is no `Navigator.push` here.
+  Future<void> _submit() async {
+    setState(() => _formError = null);
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
-    setState(() => _isLoading = true);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    if (!mounted) {
-      return;
+
+    setState(() => _submitting = true);
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .signIn(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+      final state = ref.read(authControllerProvider);
+      final error = state.error;
+      if (error != null && mounted) {
+        setState(() => _formError = _messageFor(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
-    setState(() => _isLoading = false);
-    await Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+  }
+
+  String _messageFor(Object error) {
+    if (error is! ApiException) {
+      return AppMessages.somethingWentWrong;
+    }
+    // The server deliberately returns the same answer for "no such user" and
+    // "wrong password", so the app must not invent a more specific one.
+    if (error.isAuthFailure) {
+      return 'That email and password do not match.';
+    }
+    return error.message;
   }
 
   String? _validateEmail(String? value) {
@@ -58,9 +88,6 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _validatePassword(String? value) {
     if (value == null || value.isEmpty) {
       return AppMessages.passwordRequired;
-    }
-    if (value.length < 6) {
-      return AppMessages.passwordTooShort;
     }
     return null;
   }
@@ -134,17 +161,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         : 'Hide password',
                   ),
                 ),
+                if (_formError != null) ...[
+                  const SizedBox(height: AppSpacing.medium),
+                  ErrorBanner(message: _formError!),
+                ],
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => _notYet(context, 'Password reset'),
+                    onPressed: () => context.push(AppRoutes.forgotPassword),
                     child: const Text('Forgot password?'),
                   ),
                 ),
                 const SizedBox(height: 18),
                 ElevatedButton(
-                  onPressed: _isLoading ? null : _handleSignIn,
-                  child: _isLoading
+                  onPressed: _submitting ? null : _submit,
+                  child: _submitting
                       ? SizedBox(
                           width: 20,
                           height: 20,
@@ -155,35 +186,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         )
                       : const Text('Sign in'),
                 ),
-                const SizedBox(height: 26),
-                Row(
-                  children: [
-                    Expanded(child: Divider(color: scheme.outline)),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.medium - 2,
-                      ),
-                      child: Text('or', style: theme.textTheme.labelMedium),
-                    ),
-                    Expanded(child: Divider(color: scheme.outline)),
-                  ],
-                ),
-                const SizedBox(height: 26),
-                OutlinedButton.icon(
-                  onPressed: _isLoading
-                      ? null
-                      : () => Navigator.of(
-                          context,
-                        ).pushReplacementNamed(AppRoutes.home),
-                  icon: const Icon(Icons.person_outline, size: 18),
-                  label: const Text('Continue as guest'),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: scheme.outline),
-                    minimumSize: const Size.fromHeight(
-                      AppButtonStyles.primaryHeight,
-                    ),
-                  ),
-                ),
                 const SizedBox(height: 36),
                 Center(
                   child: Wrap(
@@ -191,7 +193,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Text('New here? ', style: theme.textTheme.bodyMedium),
                       GestureDetector(
-                        onTap: () => _notYet(context, 'Sign up'),
+                        onTap: () => context.push(AppRoutes.signUp),
                         child: Text(
                           'Create an account',
                           style: theme.textTheme.labelLarge,
@@ -206,11 +208,5 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
     );
-  }
-
-  void _notYet(BuildContext context, String what) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$what is not built yet.')));
   }
 }

@@ -1,66 +1,74 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/sample_data.dart';
+import '../models/appointment.dart';
 import '../models/booking_draft.dart';
 import '../models/service.dart';
 import '../models/stylist.dart';
+import '../providers/app_providers.dart';
 import '../utils/constants.dart';
 import '../utils/money.dart';
+import '../widgets/async_view.dart';
 import '../widgets/avatar_circle.dart';
 import '../widgets/glass_action_bar.dart';
 import 'time_slots_screen.dart';
 
 /// Step 1 of the booking flow: what, and who with.
 ///
-/// This file was 0 bytes before the revamp — there was no booking flow at all.
-class BookingScreen extends StatefulWidget {
+/// Services and stylists come from the API. The stylist list narrows to the
+/// people who actually perform the chosen service, using the `stylistIds`
+/// the catalogue already sends.
+class BookingScreen extends ConsumerStatefulWidget {
   const BookingScreen({this.initialService, super.key});
 
   final Service? initialService;
 
   @override
-  State<BookingScreen> createState() => _BookingScreenState();
+  ConsumerState<BookingScreen> createState() => _BookingScreenState();
 }
 
-class _BookingScreenState extends State<BookingScreen> {
+class _BookingScreenState extends ConsumerState<BookingScreen> {
   late BookingDraft _draft = BookingDraft(service: widget.initialService);
 
-  List<Stylist> get _eligibleStylists {
+  List<Stylist> _eligible(List<Stylist> all) {
     final service = _draft.service;
-    if (service == null) {
-      return SampleData.stylists;
+    if (service == null || service.stylistIds.isEmpty) {
+      return all;
     }
-    final matching = SampleData.stylistsFor(service.id);
-    return matching.isEmpty ? SampleData.stylists : matching;
+    final matching = all
+        .where((stylist) => service.stylistIds.contains(stylist.id))
+        .toList();
+    return matching.isEmpty ? all : matching;
   }
 
-  void _selectService(Service service) {
+  void _selectService(Service service, List<Stylist> stylists) {
     setState(() {
-      // Changing the service can invalidate the stylist, so clear it rather
-      // than carry a stylist who does not perform the new service.
-      final keepStylist =
+      // A stylist who does not perform the new service cannot carry over.
+      final keep =
           _draft.stylist != null &&
-          SampleData.stylistsFor(service.id).contains(_draft.stylist);
-      _draft = _draft.copyWith(service: service, clearStylist: !keepStylist);
+          service.stylistIds.contains(_draft.stylist!.id);
+      _draft = _draft.copyWith(service: service, clearStylist: !keep);
     });
   }
 
   Future<void> _continue() async {
-    final result = await Navigator.of(context).push<BookingDraft>(
-      MaterialPageRoute<BookingDraft>(
+    final booked = await Navigator.of(context).push<Appointment>(
+      MaterialPageRoute<Appointment>(
         builder: (context) => TimeSlotsScreen(draft: _draft),
       ),
     );
-    if (result == null || !mounted) {
+    if (booked == null || !mounted) {
       return;
     }
-    Navigator.of(context).pop(result);
+    Navigator.of(context).pop(booked);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final service = _draft.service;
+    final services = ref.watch(servicesProvider);
+    final stylists = ref.watch(stylistsProvider);
+    final chosen = _draft.service;
 
     return Scaffold(
       extendBody: true,
@@ -84,54 +92,65 @@ class _BookingScreenState extends State<BookingScreen> {
         children: [
           const _StepBar(step: 1),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.large,
-                AppSpacing.large,
-                AppSpacing.large,
-                170,
-              ),
-              children: [
-                Text(
-                  'What are we\ndoing today?',
-                  style: theme.textTheme.headlineMedium,
+            child: AsyncView<List<Service>>(
+              value: services,
+              onRetry: () => ref.invalidate(servicesProvider),
+              builder: (list) => ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.large,
+                  AppSpacing.large,
+                  AppSpacing.large,
+                  170,
                 ),
-                const SizedBox(height: 22),
-                for (final option in SampleData.services)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _ServiceOption(
-                      service: option,
-                      selected: option == service,
-                      onTap: () => _selectService(option),
+                children: [
+                  Text(
+                    'What are we\ndoing today?',
+                    style: theme.textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 22),
+                  for (final option in list)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _ServiceOption(
+                        service: option,
+                        selected: option.id == chosen?.id,
+                        onTap: () =>
+                            _selectService(option, stylists.value ?? const []),
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  Text('Who with?', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 13),
+                  SizedBox(
+                    height: 92,
+                    child: AsyncView<List<Stylist>>(
+                      value: stylists,
+                      onRetry: () => ref.invalidate(stylistsProvider),
+                      builder: (all) => ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _AnyoneOption(
+                            selected: _draft.stylist == null,
+                            onTap: () => setState(
+                              () =>
+                                  _draft = _draft.copyWith(clearStylist: true),
+                            ),
+                          ),
+                          for (final stylist in _eligible(all))
+                            _StylistOption(
+                              stylist: stylist,
+                              selected: _draft.stylist?.id == stylist.id,
+                              onTap: () => setState(
+                                () =>
+                                    _draft = _draft.copyWith(stylist: stylist),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                const SizedBox(height: 14),
-                Text('Who with?', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 13),
-                SizedBox(
-                  height: 92,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _AnyoneOption(
-                        selected: _draft.stylist == null,
-                        onTap: () => setState(
-                          () => _draft = _draft.copyWith(clearStylist: true),
-                        ),
-                      ),
-                      for (final stylist in _eligibleStylists)
-                        _StylistOption(
-                          stylist: stylist,
-                          selected: _draft.stylist == stylist,
-                          onTap: () => setState(
-                            () => _draft = _draft.copyWith(stylist: stylist),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -144,15 +163,15 @@ class _BookingScreenState extends State<BookingScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    service == null
+                    chosen == null
                         ? AppMessages.selectService
-                        : '${service.name} · ${service.formattedDuration}',
+                        : '${chosen.name} · ${chosen.formattedDuration}',
                     style: theme.textTheme.bodyMedium,
                   ),
                 ),
-                if (service != null)
+                if (chosen != null)
                   Text(
-                    Money.fromCents(service.priceCents),
+                    Money.fromCents(chosen.priceCents),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontSize: 17,
                       fontWeight: AppFontWeight.bold,
@@ -162,7 +181,7 @@ class _BookingScreenState extends State<BookingScreen> {
             ),
             const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: service == null ? null : _continue,
+              onPressed: chosen == null ? null : _continue,
               child: const Text('Pick a time'),
             ),
           ],
