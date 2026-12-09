@@ -1,58 +1,118 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../data/sample_data.dart';
+import '../data/api/api_exception.dart';
+import '../models/availability.dart';
 import '../models/booking_draft.dart';
+import '../providers/app_providers.dart';
 import '../utils/constants.dart';
 import '../utils/money.dart';
+import '../widgets/async_view.dart';
 import '../widgets/glass_action_bar.dart';
 
 /// Step 2 of the booking flow: which day, which slot.
 ///
-/// The taken slots are hardcoded for now. When `GET /availability` is wired
-/// up this screen asks the server instead, and the shape it reads — free,
-/// chosen, taken — does not change.
-class TimeSlotsScreen extends StatefulWidget {
+/// Slots come from `GET /availability`, which is the only thing that knows
+/// what is genuinely free. The grid never invents a slot and never greys one
+/// out on a guess — a day with nothing to offer shows the server's own
+/// reason instead of an empty box.
+class TimeSlotsScreen extends ConsumerStatefulWidget {
   const TimeSlotsScreen({required this.draft, super.key});
 
   final BookingDraft draft;
 
   @override
-  State<TimeSlotsScreen> createState() => _TimeSlotsScreenState();
+  ConsumerState<TimeSlotsScreen> createState() => _TimeSlotsScreenState();
 }
 
-class _TimeSlotsScreenState extends State<TimeSlotsScreen> {
+class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
   late BookingDraft _draft = widget.draft.date == null
       ? widget.draft.copyWith(date: _days.first)
       : widget.draft;
 
   static final List<DateTime> _days = _buildDays();
+  bool _booking = false;
 
   static List<DateTime> _buildDays() {
     final today = DateTime.now();
     return [
-      for (var i = 1; i <= 10; i++)
+      for (var i = 1; i <= 14; i++)
         DateTime(today.year, today.month, today.day + i),
     ];
   }
 
-  // Sunday is the one day After8 is shut.
-  bool _isClosed(DateTime day) => day.weekday == DateTime.sunday;
+  AvailabilityQuery get _query => AvailabilityQuery(
+    serviceId: _draft.service!.id,
+    date: _draft.date!,
+    stylistId: _draft.stylist?.id,
+  );
 
   void _selectDay(DateTime day) {
-    if (_isClosed(day)) {
-      return;
-    }
-    // A slot free on one day is not free on another, so the time resets.
-    setState(() => _draft = _draft.copyWith(date: day, clearTime: true));
+    // A slot free on one day is not free on another, so the choice resets.
+    setState(() => _draft = _draft.copyWith(date: day, clearSlot: true));
   }
 
-  void _confirm() => Navigator.of(context).pop(_draft);
+  /// Books the chosen slot.
+  ///
+  /// The interesting path is the unhappy one. Somebody else can take the slot
+  /// between the availability call and this request — the server rejects that
+  /// with SLOT_TAKEN, and the right response is to refresh the grid and ask
+  /// again, not to show a generic failure or, worse, pretend it worked.
+  Future<void> _confirm() async {
+    final slot = _draft.slot;
+    final service = _draft.service;
+    if (slot == null || service == null) {
+      return;
+    }
+
+    setState(() => _booking = true);
+    try {
+      final booked = await ref
+          .read(appointmentRepositoryProvider)
+          .create(
+            serviceId: service.id,
+            startsAt: slot.startsAt,
+            stylistId: _draft.stylist?.id,
+          );
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(booked);
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _booking = false;
+        if (error.isSlotTaken) {
+          _draft = _draft.copyWith(clearSlot: true);
+        }
+      });
+      if (error.isSlotTaken) {
+        ref.invalidate(availabilityProvider(_query));
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              error.isSlotTaken
+                  ? 'Someone just took that slot. Here are the times still '
+                        'free.'
+                  : error.message,
+            ),
+          ),
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final service = _draft.service;
+    final service = _draft.service!;
+    final salon = ref.watch(salonProvider).value;
+    final availability = ref.watch(availabilityProvider(_query));
 
     return Scaffold(
       extendBody: true,
@@ -92,78 +152,73 @@ class _TimeSlotsScreenState extends State<TimeSlotsScreen> {
               ],
             ),
           ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.only(
-                top: AppSpacing.large,
-                bottom: 180,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.large,
+              AppSpacing.large,
+              AppSpacing.large,
+              0,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'When suits you?',
+                style: theme.textTheme.headlineMedium,
               ),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.large,
-                  ),
-                  child: Text(
-                    'When suits you?',
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 74,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.large,
+            ),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 74,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.large),
+              itemCount: _days.length,
+              separatorBuilder: (context, index) => const SizedBox(width: 9),
+              itemBuilder: (context, index) {
+                final day = _days[index];
+                return _DayChip(
+                  day: day,
+                  selected: _sameDay(day, _draft.date),
+                  closed: salon?.isClosedOn(day) ?? false,
+                  onTap: () => _selectDay(day),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 24),
+          Expanded(
+            child: AsyncView<Availability>(
+              value: availability,
+              onRetry: () => ref.invalidate(availabilityProvider(_query)),
+              builder: (data) => data.isEmpty
+                  ? _NothingFree(reason: data.reason)
+                  : ListView(
+                      padding: const EdgeInsets.only(bottom: 190),
+                      children: [
+                        if (data.morning.isNotEmpty)
+                          _SlotGroup(
+                            title: 'Morning',
+                            slots: data.morning,
+                            selected: _draft.slot,
+                            onSelect: (slot) => setState(
+                              () => _draft = _draft.copyWith(slot: slot),
+                            ),
+                          ),
+                        if (data.morning.isNotEmpty &&
+                            data.afternoon.isNotEmpty)
+                          const SizedBox(height: 24),
+                        if (data.afternoon.isNotEmpty)
+                          _SlotGroup(
+                            title: 'Afternoon',
+                            slots: data.afternoon,
+                            selected: _draft.slot,
+                            onSelect: (slot) => setState(
+                              () => _draft = _draft.copyWith(slot: slot),
+                            ),
+                          ),
+                      ],
                     ),
-                    itemCount: _days.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(width: 9),
-                    itemBuilder: (context, index) {
-                      final day = _days[index];
-                      return _DayChip(
-                        day: day,
-                        selected: _sameDay(day, _draft.date),
-                        closed: _isClosed(day),
-                        onTap: () => _selectDay(day),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 28),
-                if (_isClosed(_draft.date ?? _days.first))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.large,
-                    ),
-                    child: Text(
-                      'We are closed that day.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  )
-                else ...[
-                  _SlotGroup(
-                    title: 'Morning',
-                    slots: SampleData.morningSlots,
-                    selected: _draft.time,
-                    onSelect: (slot) =>
-                        setState(() => _draft = _draft.copyWith(time: slot)),
-                  ),
-                  const SizedBox(height: 24),
-                  _SlotGroup(
-                    title: 'Afternoon',
-                    slots: SampleData.afternoonSlots,
-                    selected: _draft.time,
-                    onSelect: (slot) =>
-                        setState(() => _draft = _draft.copyWith(time: slot)),
-                  ),
-                  const SizedBox(height: 20),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: AppSpacing.large),
-                    child: _SlotLegend(),
-                  ),
-                ],
-              ],
             ),
           ),
         ],
@@ -179,15 +234,15 @@ class _TimeSlotsScreenState extends State<TimeSlotsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _draft.time == null
+                        _draft.slot == null
                             ? AppMessages.selectTime
                             : '${DateFormat('EEE d MMM').format(_draft.date!)}'
-                                  ' · ${_draft.time}',
+                                  ' · ${_draft.slot!.timeLabel}',
                         style: theme.textTheme.labelLarge,
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${service?.name ?? ''} with '
+                        '${service.name} with '
                         '${_draft.stylistLabel.toLowerCase()}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -196,20 +251,28 @@ class _TimeSlotsScreenState extends State<TimeSlotsScreen> {
                     ],
                   ),
                 ),
-                if (service != null)
-                  Text(
-                    Money.fromCents(service.priceCents),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 17,
-                      fontWeight: AppFontWeight.bold,
-                    ),
+                Text(
+                  Money.fromCents(service.priceCents),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 17,
+                    fontWeight: AppFontWeight.bold,
                   ),
+                ),
               ],
             ),
             const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: _draft.isComplete ? _confirm : null,
-              child: const Text('Confirm booking'),
+              onPressed: _draft.isComplete && !_booking ? _confirm : null,
+              child: _booking
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: theme.colorScheme.onPrimary,
+                      ),
+                    )
+                  : const Text('Confirm booking'),
             ),
           ],
         ),
@@ -219,6 +282,47 @@ class _TimeSlotsScreenState extends State<TimeSlotsScreen> {
 
   static bool _sameDay(DateTime a, DateTime? b) =>
       b != null && a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+/// Why a day has nothing, in the server's own words.
+class _NothingFree extends StatelessWidget {
+  const _NothingFree({required this.reason});
+
+  final UnavailableReason? reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xlarge,
+          0,
+          AppSpacing.xlarge,
+          120,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.event_busy_outlined,
+              size: 38,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: AppSpacing.medium),
+            Text('Nothing free', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              reason?.message ?? 'Try another day.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _DayChip extends StatelessWidget {
@@ -308,9 +412,9 @@ class _SlotGroup extends StatelessWidget {
   });
 
   final String title;
-  final List<String> slots;
-  final String? selected;
-  final ValueChanged<String> onSelect;
+  final List<AvailableSlot> slots;
+  final AvailableSlot? selected;
+  final ValueChanged<AvailableSlot> onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -329,9 +433,6 @@ class _SlotGroup extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 13),
-          // A Wrap with explicit cell sizes rather than GridView's
-          // childAspectRatio, which derived a row height from the available
-          // width and left a large dead gap under the last row.
           LayoutBuilder(
             builder: (context, constraints) {
               final cellWidth = (constraints.maxWidth - 18) / 3;
@@ -344,9 +445,8 @@ class _SlotGroup extends StatelessWidget {
                       width: cellWidth,
                       height: 46,
                       child: _SlotChip(
-                        label: slot,
-                        selected: slot == selected,
-                        taken: SampleData.takenSlots.contains(slot),
+                        slot: slot,
+                        selected: slot.startsAt == selected?.startsAt,
                         onTap: () => onSelect(slot),
                       ),
                     ),
@@ -362,15 +462,13 @@ class _SlotGroup extends StatelessWidget {
 
 class _SlotChip extends StatelessWidget {
   const _SlotChip({
-    required this.label,
+    required this.slot,
     required this.selected,
-    required this.taken,
     required this.onTap,
   });
 
-  final String label;
+  final AvailableSlot slot;
   final bool selected;
-  final bool taken;
   final VoidCallback onTap;
 
   @override
@@ -379,38 +477,25 @@ class _SlotChip extends StatelessWidget {
 
     return Semantics(
       selected: selected,
-      enabled: !taken,
       button: true,
       child: GestureDetector(
-        onTap: taken ? null : onTap,
+        onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
-            color: selected
-                ? scheme.primary
-                : taken
-                ? scheme.surfaceContainerHighest
-                : null,
-            border: selected || taken
-                ? null
-                : Border.all(color: scheme.outline),
+            color: selected ? scheme.primary : null,
+            border: selected ? null : Border.all(color: scheme.outline),
             borderRadius: BorderRadius.circular(AppRadius.medium),
             boxShadow: selected ? AppShadows.card : null,
           ),
           child: Center(
             child: Text(
-              label,
+              slot.timeLabel,
               style: TextStyle(
                 fontSize: AppFontSize.label + 1,
                 fontWeight: selected
                     ? AppFontWeight.bold
                     : AppFontWeight.semiBold,
-                color: selected
-                    ? scheme.onPrimary
-                    : taken
-                    ? AppColors.grey400
-                    : scheme.onSurface,
-                decoration: taken ? TextDecoration.lineThrough : null,
-                decorationColor: AppColors.grey400,
+                color: selected ? scheme.onPrimary : scheme.onSurface,
               ),
             ),
           ),
@@ -418,64 +503,4 @@ class _SlotChip extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SlotLegend extends StatelessWidget {
-  const _SlotLegend();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Row(
-      children: [
-        _LegendKey(
-          label: 'Free',
-          decoration: BoxDecoration(
-            border: Border.all(color: scheme.outline),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 16),
-        _LegendKey(
-          label: 'Chosen',
-          decoration: BoxDecoration(
-            color: scheme.primary,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 16),
-        _LegendKey(
-          label: 'Taken',
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LegendKey extends StatelessWidget {
-  const _LegendKey({required this.label, required this.decoration});
-
-  final String label;
-  final BoxDecoration decoration;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(width: 13, height: 13, decoration: decoration),
-      const SizedBox(width: 6),
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: AppFontSize.caption,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ],
-  );
 }

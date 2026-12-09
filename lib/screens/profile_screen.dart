@@ -1,24 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_user.dart';
-import '../models/appointment.dart';
+import '../providers/app_providers.dart';
 import '../utils/constants.dart';
 import '../widgets/avatar_circle.dart';
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({
-    required this.user,
-    required this.appointments,
-    required this.onSignOut,
-    super.key,
-  });
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({required this.user, required this.onSignOut, super.key});
 
   final AppUser user;
-  final List<Appointment> appointments;
   final VoidCallback onSignOut;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appointments = ref.watch(appointmentsProvider).value ?? const [];
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 

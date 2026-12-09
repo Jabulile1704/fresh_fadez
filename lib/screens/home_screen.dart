@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../data/sample_data.dart';
 import '../models/app_user.dart';
 import '../models/appointment.dart';
+import '../models/salon.dart';
 import '../models/service.dart';
+import '../models/stylist.dart';
+import '../providers/app_providers.dart';
 import '../utils/constants.dart';
 import '../utils/money.dart';
 import '../widgets/avatar_circle.dart';
 import '../widgets/service_row.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({
     required this.user,
-    required this.appointments,
     required this.onStartBooking,
     required this.onSeeAllServices,
     super.key,
@@ -23,17 +25,10 @@ class HomeScreen extends StatelessWidget {
   /// not from sample data — the app should never tell someone they are
   /// somebody else.
   final AppUser user;
-  final List<Appointment> appointments;
   final void Function(Service? service) onStartBooking;
   final VoidCallback onSeeAllServices;
 
-  Appointment? get _nextAppointment {
-    final upcoming = appointments.where((a) => a.isUpcoming).toList()
-      ..sort((a, b) => a.localStart.compareTo(b.localStart));
-    return upcoming.isEmpty ? null : upcoming.first;
-  }
-
-  String get _greeting {
+  static String get _greeting {
     final hour = DateTime.now().hour;
     if (hour < 12) {
       return 'Morning';
@@ -44,104 +39,154 @@ class HomeScreen extends StatelessWidget {
     return 'Evening';
   }
 
+  Appointment? _next(List<Appointment> all) {
+    final upcoming = all.where((a) => a.isUpcoming).toList()
+      ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    return upcoming.isEmpty ? null : upcoming.first;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final next = _nextAppointment;
+    final appointments = ref.watch(appointmentsProvider);
+    final services = ref.watch(servicesProvider);
+    final stylists = ref.watch(stylistsProvider);
+    final salon = ref.watch(salonProvider);
+
+    final booked = appointments.value;
+    final next = booked == null ? null : _next(booked);
+    final serviceList = services.value ?? const <Service>[];
+    final stylistList = stylists.value ?? const <Stylist>[];
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.large,
-          AppSpacing.large,
-          AppSpacing.large,
-          AppSpacing.navClearance,
-        ),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      DateFormat('EEEE, d MMM').format(DateTime.now()),
-                      style: theme.textTheme.labelSmall,
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      '$_greeting, ${user.firstName}',
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.medium),
-              AvatarCircle(name: user.fullName, size: 44),
-            ],
+      child: RefreshIndicator(
+        onRefresh: () async {
+          ref
+            ..invalidate(appointmentsProvider)
+            ..invalidate(servicesProvider)
+            ..invalidate(stylistsProvider);
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.large,
+            AppSpacing.large,
+            AppSpacing.large,
+            AppSpacing.navClearance,
           ),
-          const SizedBox(height: 22),
-          if (next != null)
-            _NextUpCard(appointment: next)
-          else
-            _NoBookingsCard(onStartBooking: () => onStartBooking(null)),
-          const SizedBox(height: 30),
-          _SectionHeader(
-            title: 'Services',
-            actionLabel: 'See all',
-            onAction: onSeeAllServices,
-          ),
-          const SizedBox(height: AppSpacing.small + 4),
-          for (final service in SampleData.services.take(3))
-            ServiceRow(
-              service: service,
-              onTap: () => onStartBooking(service),
-              showDivider: service != SampleData.services[2],
-            ),
-          const SizedBox(height: 26),
-          Text('Our team', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              for (final stylist in SampleData.stylists)
-                Padding(
-                  padding: const EdgeInsets.only(right: 20),
-                  child: GestureDetector(
-                    onTap: () => onStartBooking(null),
-                    child: SizedBox(
-                      width: 62,
-                      child: Column(
-                        children: [
-                          AvatarCircle(
-                            name: stylist.displayName,
-                            size: 58,
-                            filled: stylist == SampleData.stylists.first,
-                          ),
-                          const SizedBox(height: AppSpacing.small),
-                          Text(
-                            stylist.firstName,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                        ],
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        DateFormat('EEEE, d MMM').format(DateTime.now()),
+                        style: theme.textTheme.labelSmall,
                       ),
-                    ),
+                      const SizedBox(height: 7),
+                      Text(
+                        '$_greeting, ${user.firstName}',
+                        style: theme.textTheme.headlineMedium,
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: AppSpacing.medium),
+                AvatarCircle(name: user.fullName, size: 44),
+              ],
+            ),
+            const SizedBox(height: 22),
+            if (booked == null)
+              const _CardSkeleton()
+            else if (next != null)
+              _NextUpCard(appointment: next)
+            else
+              _NoBookingsCard(onStartBooking: () => onStartBooking(null)),
+            const SizedBox(height: 30),
+            _SectionHeader(
+              title: 'Services',
+              actionLabel: 'See all',
+              onAction: onSeeAllServices,
+            ),
+            const SizedBox(height: AppSpacing.small + 4),
+            if (serviceList.isEmpty)
+              const _CardSkeleton(height: 90)
+            else
+              for (final service in serviceList.take(3))
+                ServiceRow(
+                  service: service,
+                  onTap: () => onStartBooking(service),
+                  showDivider: service != serviceList.take(3).last,
+                ),
+            const SizedBox(height: 26),
+            if (stylistList.isNotEmpty) ...[
+              Text('Our team', style: theme.textTheme.titleLarge),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 92,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: stylistList.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(width: 20),
+                  itemBuilder: (context, index) {
+                    final stylist = stylistList[index];
+                    return GestureDetector(
+                      onTap: () => onStartBooking(null),
+                      child: SizedBox(
+                        width: 62,
+                        child: Column(
+                          children: [
+                            AvatarCircle(
+                              name: stylist.displayName,
+                              size: 58,
+                              filled: index == 0,
+                            ),
+                            const SizedBox(height: AppSpacing.small),
+                            Text(
+                              stylist.firstName,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 26),
             ],
-          ),
-          const SizedBox(height: 26),
-          _SalonCard(),
-        ],
+            _SalonCard(info: salon.value),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// A quiet placeholder while the first request is in flight. Better than a
+/// spinner on a screen that is mostly chrome.
+class _CardSkeleton extends StatelessWidget {
+  const _CardSkeleton({this.height = 150});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: height,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(AppRadius.xlarge),
+    ),
+  );
 }
 
 class _NextUpCard extends StatelessWidget {
@@ -340,9 +385,14 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _SalonCard extends StatelessWidget {
+  const _SalonCard({required this.info});
+
+  final SalonInfo? info;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final salon = info?.salon;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.medium + 2),
@@ -353,22 +403,17 @@ class _SalonCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(SampleData.salonName, style: theme.textTheme.titleMedium),
+          Text(
+            salon?.name ?? 'After8 Hair Salon',
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: AppSpacing.small + 2),
-          const _InfoLine(
-            icon: Icons.location_on_outlined,
-            text: SampleData.salonAddress,
-          ),
-          const SizedBox(height: 7),
-          const _InfoLine(
-            icon: Icons.call_outlined,
-            text: SampleData.salonPhone,
-          ),
-          const SizedBox(height: 7),
-          const _InfoLine(
-            icon: Icons.access_time,
-            text: 'Open today · ${SampleData.salonHours}',
-          ),
+          if (salon != null && salon.address.isNotEmpty)
+            _InfoLine(icon: Icons.location_on_outlined, text: salon.address),
+          if (salon != null && salon.phone.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            _InfoLine(icon: Icons.call_outlined, text: salon.phone),
+          ],
         ],
       ),
     );

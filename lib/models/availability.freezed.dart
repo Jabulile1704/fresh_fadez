@@ -16,7 +16,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AvailableSlot {
 
- DateTime get startsAt; DateTime get endsAt; List<String> get stylistIds;
+ DateTime get startsAt; DateTime get endsAt; List<String> get stylistIds;/// `09:00`, as the server renders it in the salon's own timezone.
+ String get label;
 /// Create a copy of AvailableSlot
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +31,20 @@ $AvailableSlotCopyWith<AvailableSlot> get copyWith => _$AvailableSlotCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as AvailableSlot;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AvailableSlot&&(identical(other.startsAt, _this.startsAt) || other.startsAt == _this.startsAt)&&(identical(other.endsAt, _this.endsAt) || other.endsAt == _this.endsAt)&&const DeepCollectionEquality().equals(other.stylistIds, _this.stylistIds));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AvailableSlot&&(identical(other.startsAt, _this.startsAt) || other.startsAt == _this.startsAt)&&(identical(other.endsAt, _this.endsAt) || other.endsAt == _this.endsAt)&&const DeepCollectionEquality().equals(other.stylistIds, _this.stylistIds)&&(identical(other.label, _this.label) || other.label == _this.label));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AvailableSlot;
-  return Object.hash(runtimeType,_this.startsAt,_this.endsAt,const DeepCollectionEquality().hash(_this.stylistIds));
+  return Object.hash(runtimeType,_this.startsAt,_this.endsAt,const DeepCollectionEquality().hash(_this.stylistIds),_this.label);
 }
 
 @override
 String toString() {
   final _this = this as AvailableSlot;
-  return 'AvailableSlot(startsAt: ${_this.startsAt}, endsAt: ${_this.endsAt}, stylistIds: ${_this.stylistIds})';
+  return 'AvailableSlot(startsAt: ${_this.startsAt}, endsAt: ${_this.endsAt}, stylistIds: ${_this.stylistIds}, label: ${_this.label})';
 }
 
 
@@ -54,7 +55,7 @@ abstract mixin class $AvailableSlotCopyWith<$Res>  {
   factory $AvailableSlotCopyWith(AvailableSlot value, $Res Function(AvailableSlot) _then) = _$AvailableSlotCopyWithImpl;
 @useResult
 $Res call({
- DateTime startsAt, DateTime endsAt, List<String> stylistIds
+ DateTime startsAt, DateTime endsAt, List<String> stylistIds, String label
 });
 
 
@@ -71,12 +72,13 @@ class _$AvailableSlotCopyWithImpl<$Res>
 
 /// Create a copy of AvailableSlot
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? startsAt = null,Object? endsAt = null,Object? stylistIds = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? startsAt = null,Object? endsAt = null,Object? stylistIds = null,Object? label = null,}) {
   return _then(AvailableSlot(
 startsAt: null == startsAt ? _self.startsAt : startsAt // ignore: cast_nullable_to_non_nullable
 as DateTime,endsAt: null == endsAt ? _self.endsAt : endsAt // ignore: cast_nullable_to_non_nullable
 as DateTime,stylistIds: null == stylistIds ? _self.stylistIds : stylistIds // ignore: cast_nullable_to_non_nullable
-as List<String>,
+as List<String>,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 
@@ -161,10 +163,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime startsAt,  DateTime endsAt,  List<String> stylistIds)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DateTime startsAt,  DateTime endsAt,  List<String> stylistIds,  String label)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AvailableSlot() when $default != null:
-return $default(_that.startsAt,_that.endsAt,_that.stylistIds);case _:
+return $default(_that.startsAt,_that.endsAt,_that.stylistIds,_that.label);case _:
   return orElse();
 
 }
@@ -182,10 +184,10 @@ return $default(_that.startsAt,_that.endsAt,_that.stylistIds);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime startsAt,  DateTime endsAt,  List<String> stylistIds)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DateTime startsAt,  DateTime endsAt,  List<String> stylistIds,  String label)  $default,) {final _that = this;
 switch (_that) {
 case _AvailableSlot():
-return $default(_that.startsAt,_that.endsAt,_that.stylistIds);case _:
+return $default(_that.startsAt,_that.endsAt,_that.stylistIds,_that.label);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -202,10 +204,10 @@ return $default(_that.startsAt,_that.endsAt,_that.stylistIds);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime startsAt,  DateTime endsAt,  List<String> stylistIds)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DateTime startsAt,  DateTime endsAt,  List<String> stylistIds,  String label)?  $default,) {final _that = this;
 switch (_that) {
 case _AvailableSlot() when $default != null:
-return $default(_that.startsAt,_that.endsAt,_that.stylistIds);case _:
+return $default(_that.startsAt,_that.endsAt,_that.stylistIds,_that.label);case _:
   return null;
 
 }
@@ -217,7 +219,7 @@ return $default(_that.startsAt,_that.endsAt,_that.stylistIds);case _:
 @JsonSerializable()
 
 class _AvailableSlot extends AvailableSlot {
-  const _AvailableSlot({required this.startsAt, required this.endsAt,  List<String> stylistIds = const <String>[]}): _stylistIds = stylistIds,super._();
+  const _AvailableSlot({required this.startsAt, required this.endsAt,  List<String> stylistIds = const <String>[], this.label = ''}): _stylistIds = stylistIds,super._();
   factory _AvailableSlot.fromJson(Map<String, dynamic> json) => _$AvailableSlotFromJson(json);
 
 @override final  DateTime startsAt;
@@ -229,6 +231,8 @@ class _AvailableSlot extends AvailableSlot {
   return EqualUnmodifiableListView(_stylistIds);
 }
 
+/// `09:00`, as the server renders it in the salon's own timezone.
+@override@JsonKey() final  String label;
 
 /// Create a copy of AvailableSlot
 /// with the given fields replaced by the non-null parameter values.
@@ -243,18 +247,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AvailableSlot&&(identical(other.startsAt, startsAt) || other.startsAt == startsAt)&&(identical(other.endsAt, endsAt) || other.endsAt == endsAt)&&const DeepCollectionEquality().equals(other.stylistIds, _stylistIds));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AvailableSlot&&(identical(other.startsAt, startsAt) || other.startsAt == startsAt)&&(identical(other.endsAt, endsAt) || other.endsAt == endsAt)&&const DeepCollectionEquality().equals(other.stylistIds, _stylistIds)&&(identical(other.label, label) || other.label == label));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,startsAt,endsAt,const DeepCollectionEquality().hash(_stylistIds));
+    return Object.hash(runtimeType,startsAt,endsAt,const DeepCollectionEquality().hash(_stylistIds),label);
 }
 
 @override
 String toString() {
-    return 'AvailableSlot(startsAt: $startsAt, endsAt: $endsAt, stylistIds: $stylistIds)';
+    return 'AvailableSlot(startsAt: $startsAt, endsAt: $endsAt, stylistIds: $stylistIds, label: $label)';
 }
 
 
@@ -265,7 +269,7 @@ abstract mixin class _$AvailableSlotCopyWith<$Res> implements $AvailableSlotCopy
   factory _$AvailableSlotCopyWith(_AvailableSlot value, $Res Function(_AvailableSlot) _then) = __$AvailableSlotCopyWithImpl;
 @override @useResult
 $Res call({
- DateTime startsAt, DateTime endsAt, List<String> stylistIds
+ DateTime startsAt, DateTime endsAt, List<String> stylistIds, String label
 });
 
 
@@ -282,12 +286,13 @@ class __$AvailableSlotCopyWithImpl<$Res>
 
 /// Create a copy of AvailableSlot
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? startsAt = null,Object? endsAt = null,Object? stylistIds = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? startsAt = null,Object? endsAt = null,Object? stylistIds = null,Object? label = null,}) {
   return _then(_AvailableSlot(
 startsAt: null == startsAt ? _self.startsAt : startsAt // ignore: cast_nullable_to_non_nullable
 as DateTime,endsAt: null == endsAt ? _self.endsAt : endsAt // ignore: cast_nullable_to_non_nullable
 as DateTime,stylistIds: null == stylistIds ? _self._stylistIds : stylistIds // ignore: cast_nullable_to_non_nullable
-as List<String>,
+as List<String>,label: null == label ? _self.label : label // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 

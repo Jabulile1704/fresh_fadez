@@ -18,6 +18,10 @@ abstract class Service with _$Service {
     @Default('') String description,
     String? imageAsset,
     @Default(true) bool active,
+
+    /// Who performs this service. The API sends it with every service, so
+    /// the stylist step needs no second request.
+    @Default(<String>[]) List<String> stylistIds,
   }) = _Service;
 
   const Service._();

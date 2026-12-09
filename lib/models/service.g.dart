@@ -15,6 +15,11 @@ _Service _$ServiceFromJson(Map<String, dynamic> json) => _Service(
   description: json['description'] as String? ?? '',
   imageAsset: json['imageAsset'] as String?,
   active: json['active'] as bool? ?? true,
+  stylistIds:
+      (json['stylistIds'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const <String>[],
 );
 
 Map<String, dynamic> _$ServiceToJson(_Service instance) => <String, dynamic>{
@@ -26,4 +31,5 @@ Map<String, dynamic> _$ServiceToJson(_Service instance) => <String, dynamic>{
   'description': instance.description,
   'imageAsset': instance.imageAsset,
   'active': instance.active,
+  'stylistIds': instance.stylistIds,
 };
