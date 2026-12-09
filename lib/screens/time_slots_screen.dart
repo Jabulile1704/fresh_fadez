@@ -31,7 +31,11 @@ class _TimeSlotsScreenState extends ConsumerState<TimeSlotsScreen> {
       ? widget.draft.copyWith(date: _days.first)
       : widget.draft;
 
-  static final List<DateTime> _days = _buildDays();
+  /// Built per instance rather than once per process. As a `static final`
+  /// it was computed at first use and never again, so an app left open
+  /// overnight still offered yesterday's fortnight — including a "tomorrow"
+  /// that had already passed.
+  late final List<DateTime> _days = _buildDays();
   bool _booking = false;
 
   static List<DateTime> _buildDays() {

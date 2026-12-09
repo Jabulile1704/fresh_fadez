@@ -58,7 +58,7 @@ class ApiClient {
   /// again. The shell listens to this and routes to login.
   final void Function()? onSessionExpired;
 
-  Future<void>? _refreshInFlight;
+  Future<bool>? _refreshInFlight;
 
   Dio get raw => _dio;
 
@@ -127,53 +127,48 @@ class ApiClient {
   }
 
   /// Refreshes the access token, collapsing concurrent callers onto one call.
-  Future<bool> _refreshOnce() {
-    final inFlight = _refreshInFlight;
-    if (inFlight != null) {
-      return inFlight.then((_) async {
-        final token = await _tokenStore.readAccessToken();
-        return token != null && token.isNotEmpty;
-      });
-    }
-
-    final completer = Completer<void>();
-    _refreshInFlight = completer.future;
-
-    return () async {
-      var ok = false;
-      try {
-        final refreshToken = await _tokenStore.readRefreshToken();
-        if (refreshToken == null || refreshToken.isEmpty) {
-          return false;
-        }
-        final response = await _dio.post<Map<String, dynamic>>(
-          '/auth/refresh',
-          data: {'refreshToken': refreshToken},
-          options: Options(extra: {'skipAuth': true}),
-        );
-        final body = response.data;
-        final access = body?['accessToken'] as String?;
-        final refresh = body?['refreshToken'] as String?;
-        if (access == null) {
-          return false;
-        }
-        if (refresh != null) {
-          await _tokenStore.save(accessToken: access, refreshToken: refresh);
-        } else {
-          await _tokenStore.saveAccessToken(access);
-        }
-        ok = true;
-        return true;
-      } on DioException {
-        return false;
-      } finally {
+  ///
+  /// The shared future carries the *result*, not just completion. An earlier
+  /// version had waiters re-read the access token afterwards and treat "a
+  /// token exists" as success. That is wrong in principle — a failed refresh
+  /// leaves the old, expired token in storage — and whether it bites depends
+  /// on whether the waiter reads before or after the first caller clears the
+  /// session, which is scheduler-dependent. Returning the real result removes
+  /// the race rather than relying on winning it.
+  Future<bool> _refreshOnce() =>
+      _refreshInFlight ??= _performRefresh().whenComplete(() {
         _refreshInFlight = null;
-        completer.complete();
-        if (!ok) {
-          // nothing more to do; caller clears the session
-        }
+      });
+
+  Future<bool> _performRefresh() async {
+    try {
+      final refreshToken = await _tokenStore.readRefreshToken();
+      if (refreshToken == null || refreshToken.isEmpty) {
+        return false;
       }
-    }();
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/auth/refresh',
+        data: {'refreshToken': refreshToken},
+        options: Options(extra: {'skipAuth': true}),
+      );
+      final body = response.data;
+      final access = body?['accessToken'];
+      final refresh = body?['refreshToken'];
+      if (access is! String || access.isEmpty) {
+        return false;
+      }
+      if (refresh is String && refresh.isNotEmpty) {
+        await _tokenStore.save(accessToken: access, refreshToken: refresh);
+      } else {
+        await _tokenStore.saveAccessToken(access);
+      }
+      return true;
+    } on Object {
+      // Anything at all — a dead socket, a malformed body, secure storage
+      // refusing — means "could not refresh". Letting it escape would throw
+      // inside the error interceptor itself.
+      return false;
+    }
   }
 
   Future<T> get<T>(

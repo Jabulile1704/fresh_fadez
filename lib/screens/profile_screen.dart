@@ -15,6 +15,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appointments = ref.watch(appointmentsProvider).value ?? const [];
+    final upcoming = appointments.where((a) => a.isUpcoming).length;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -73,9 +74,9 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 _Stat(value: '${appointments.length}', label: 'Bookings'),
                 _StatDivider(),
-                const _Stat(value: '3', label: 'Favourites'),
+                _Stat(value: '$upcoming', label: 'Upcoming'),
                 _StatDivider(),
-                const _Stat(value: "'24", label: 'Member since'),
+                _Stat(value: _memberSince(user), label: 'Member since'),
               ],
             ),
           ),
@@ -108,6 +109,13 @@ class ProfileScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Real, or nothing. A hardcoded "'24" sitting beside live figures reads
+  /// as fact, which is worse than leaving it blank.
+  static String _memberSince(AppUser user) {
+    final joined = user.createdAt;
+    return joined == null ? '—' : "'${joined.year % 100}";
   }
 
   void _notYet(BuildContext context, String what) {
