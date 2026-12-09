@@ -15,7 +15,7 @@ class ApiConfig {
 
   static const String baseUrl = String.fromEnvironment(
     'FF_API_BASE_URL',
-    defaultValue: 'http://localhost:4000',
+    defaultValue: 'http://localhost:8080',
   );
 }
 

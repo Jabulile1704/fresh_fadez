@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/sample_data.dart';
 import '../models/appointment.dart';
 import '../models/booking_draft.dart';
 import '../models/service.dart';
-import '../routes/app_routes.dart';
+import '../providers/app_providers.dart';
 import '../screens/appointment_screen.dart';
 import '../screens/booking_screen.dart';
 import '../screens/home_screen.dart';
@@ -18,14 +19,14 @@ import 'glass_bottom_nav.dart';
 ///
 /// It replaces `AppNavigationWrapper`, which was never reachable and returned
 /// `HomeScreen` for every tab index.
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   static const List<GlassNavItem> _navItems = [
     GlassNavItem(icon: Icons.home_outlined, label: 'Home'),
     GlassNavItem(icon: Icons.content_cut, label: 'Services'),
@@ -53,6 +54,7 @@ class _AppShellState extends State<AppShell> {
     final chosenService = draft.service!;
     final startsAt = _combine(draft.date!, draft.time!);
     final chosenStylist = draft.stylist;
+    final signedInUserId = ref.read(authControllerProvider).value?.id ?? '';
 
     final booked = Appointment(
       id: 'new-${DateTime.now().millisecondsSinceEpoch}',
@@ -63,7 +65,7 @@ class _AppShellState extends State<AppShell> {
       priceCents: chosenService.priceCents,
       serviceId: chosenService.id,
       stylistId: chosenStylist?.id ?? '',
-      userId: SampleData.currentUser.id,
+      userId: signedInUserId,
       service: chosenService,
       stylist: chosenStylist == null
           ? null
@@ -149,43 +151,56 @@ class _AppShellState extends State<AppShell> {
     return DateTime(day.year, day.month, day.day, hour, minute);
   }
 
-  void _signOut() => Navigator.of(
-    context,
-  ).pushNamedAndRemoveUntil(AppRoutes.login, (route) => false);
+  /// Clearing the session is enough: the router watches auth and sends us
+  /// to the login screen without anyone calling Navigator.
+  void _signOut() => ref.read(authControllerProvider.notifier).signOut();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    extendBody: true,
-    body: Stack(
-      children: [
-        IndexedStack(
-          index: _index,
-          children: [
-            HomeScreen(
-              appointments: _appointments,
-              onStartBooking: _startBooking,
-              onSeeAllServices: () => setState(() => _index = 1),
-            ),
-            ServicesScreen(onStartBooking: _startBooking),
-            AppointmentsScreen(
-              appointments: _appointments,
-              onReschedule: (appointment) => _startBooking(),
-              onCancel: _cancel,
-              onStartBooking: _startBooking,
-            ),
-            ProfileScreen(appointments: _appointments, onSignOut: _signOut),
-          ],
-        ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: GlassBottomNav(
-            items: _navItems,
-            currentIndex: _index,
-            onTabSelected: (index) => setState(() => _index = index),
-            onBookPressed: _startBooking,
+  Widget build(BuildContext context) {
+    final user = ref.watch(authControllerProvider).value;
+    if (user == null) {
+      // The router is already on its way to the login screen.
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
+    return Scaffold(
+      extendBody: true,
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _index,
+            children: [
+              HomeScreen(
+                user: user,
+                appointments: _appointments,
+                onStartBooking: _startBooking,
+                onSeeAllServices: () => setState(() => _index = 1),
+              ),
+              ServicesScreen(onStartBooking: _startBooking),
+              AppointmentsScreen(
+                appointments: _appointments,
+                onReschedule: (appointment) => _startBooking(),
+                onCancel: _cancel,
+                onStartBooking: _startBooking,
+              ),
+              ProfileScreen(
+                user: user,
+                appointments: _appointments,
+                onSignOut: _signOut,
+              ),
+            ],
           ),
-        ),
-      ],
-    ),
-  );
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: GlassBottomNav(
+              items: _navItems,
+              currentIndex: _index,
+              onTabSelected: (index) => setState(() => _index = index),
+              onBookPressed: _startBooking,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

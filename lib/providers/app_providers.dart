@@ -52,8 +52,11 @@ class AuthController extends AsyncNotifier<AppUser?> {
   @override
   Future<AppUser?> build() => ref.watch(authRepositoryProvider).currentUser();
 
+  /// No bare `AsyncValue.loading()` here: discarding the previous value
+  /// makes this indistinguishable from the launch-time session restore, and
+  /// the router would bounce to the splash mid-sign-in. The login screen
+  /// tracks its own submitting flag for the spinner.
   Future<void> signIn({required String email, required String password}) async {
-    state = const AsyncValue.loading();
     state = await AsyncValue.guard(
       () => ref
           .read(authRepositoryProvider)
@@ -67,7 +70,6 @@ class AuthController extends AsyncNotifier<AppUser?> {
     required String phone,
     required String password,
   }) async {
-    state = const AsyncValue.loading();
     state = await AsyncValue.guard(
       () => ref
           .read(authRepositoryProvider)

@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 
-import '../data/sample_data.dart';
+import '../models/app_user.dart';
 import '../models/appointment.dart';
 import '../utils/constants.dart';
 import '../widgets/avatar_circle.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
+    required this.user,
     required this.appointments,
     required this.onSignOut,
     super.key,
   });
 
+  final AppUser user;
   final List<Appointment> appointments;
   final VoidCallback onSignOut;
 
@@ -19,7 +21,6 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    const user = SampleData.currentUser;
 
     return SafeArea(
       bottom: false,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/sample_data.dart';
+import '../models/app_user.dart';
 import '../models/appointment.dart';
 import '../models/service.dart';
 import '../utils/constants.dart';
@@ -11,12 +12,17 @@ import '../widgets/service_row.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
+    required this.user,
     required this.appointments,
     required this.onStartBooking,
     required this.onSeeAllServices,
     super.key,
   });
 
+  /// The signed-in user. The greeting and the avatar come from the session,
+  /// not from sample data — the app should never tell someone they are
+  /// somebody else.
+  final AppUser user;
   final List<Appointment> appointments;
   final void Function(Service? service) onStartBooking;
   final VoidCallback onSeeAllServices;
@@ -66,14 +72,14 @@ class HomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 7),
                     Text(
-                      '$_greeting, ${SampleData.currentUser.firstName}',
+                      '$_greeting, ${user.firstName}',
                       style: theme.textTheme.headlineMedium,
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.medium),
-              AvatarCircle(name: SampleData.currentUser.fullName, size: 44),
+              AvatarCircle(name: user.fullName, size: 44),
             ],
           ),
           const SizedBox(height: 22),
